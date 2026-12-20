@@ -1,0 +1,4 @@
+.binary-field { position:absolute; inset:0; pointer-events:none; overflow:hidden; user-select:none }
+.binary-field span { position:absolute; color:rgb(92 217 194 / var(--ink)); writing-mode:vertical-rl; text-orientation:upright; font:10px/.95 ui-monospace,monospace; letter-spacing:2px; mask-image:linear-gradient(transparent,#000 28%,#000 82%,transparent); animation:binary-drift linear infinite alternate }
+@keyframes binary-drift { from {transform:translateY(-24px)} to {transform:translateY(48px)} }
+@media(prefers-reduced-motion:reduce){.binary-field span{animation:none}}

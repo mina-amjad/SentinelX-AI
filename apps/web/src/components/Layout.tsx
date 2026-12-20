@@ -1,6 +1,9 @@
 import React from 'react';
-import { Outlet } from 'react-router-dom';
-import Sidebar from './Sidebar';
+import { Outlet, NavLink, useLocation } from 'react-router-dom';
+import Sidebar, { NAV_ITEMS } from './Sidebar';
+import { Shield, LogOut } from 'lucide-react';
+import { useLanguage } from '@/i18n/LanguageContext';
+import '../overview.css';
 import Header from './Header';
 import type { AuthUser } from '../context/AuthContext';
 
@@ -56,6 +59,24 @@ export default function Layout({ user }: LayoutProps) {
       document.body.style.overflow = previous;
     };
   }, [mobileOpen]);
+
+  const { isEnglish, t } = useLanguage();
+  const { pathname } = useLocation();
+  if (pathname === '/soc-overview') {
+    return (
+      <div className="sx-shell">
+        <nav className="sx-rail" aria-label="SentinelX">
+          <span className="sx-brand"><Shield size={26}/></span>
+          {NAV_ITEMS.map(({id, labelAr, labelEn, icon: Icon}) => {
+            const label = isEnglish ? labelEn : labelAr;
+            return <NavLink key={id} to={'/'+id} aria-label={label} title={label}><Icon size={18}/></NavLink>;
+          })}
+          <NavLink to="/logout" aria-label={t('تسجيل الخروج')} title={t('تسجيل الخروج')}><LogOut size={18}/></NavLink>
+        </nav>
+        <main id="main-content"><Outlet/></main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-canvas text-content">

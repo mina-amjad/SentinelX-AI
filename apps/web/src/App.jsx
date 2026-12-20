@@ -1,5 +1,5 @@
 import React from 'react';
-import { Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import LoginPage from './pages/LoginPage';
 import SOCOverview from './pages/SOCOverview';
 import LiveEvents from './pages/LiveEvents';
@@ -20,10 +20,12 @@ import Layout from './components/Layout';
 import { LanguageProvider } from './i18n/LanguageContext';
 
 function AppContent() {
+  const location = useLocation();
+  const landing = location.state?.demo ? "/soc-overview?demo=1" : "/soc-overview";
   const { user, isAuthenticated, isLoading, logout } = useAuth();
   if (isLoading) return null;
 
-  const Protected = () => (isAuthenticated ? <Outlet /> : <Navigate to="/login" replace />);
+  const Protected = () => (isAuthenticated ? <Outlet /> : <Navigate to="/login" state={{demo:location.pathname === "/soc-overview" && new URLSearchParams(location.search).get("demo") === "1"}} replace />);
   const Logout = () => {
     React.useEffect(() => { logout(); }, []);
     return <Navigate to="/login" replace />;
@@ -31,7 +33,7 @@ function AppContent() {
 
   return (
     <Routes>
-      <Route path="/login" element={isAuthenticated ? <Navigate to="/soc-overview" replace /> : <LoginPage />} />
+      <Route path="/login" element={isAuthenticated ? <Navigate to={landing} replace /> : <LoginPage />} />
       <Route path="/" element={isAuthenticated ? <Navigate to="/soc-overview" replace /> : <Navigate to="/login" replace />} />
       <Route element={<Protected />}>
       <Route element={<Layout user={user} />}>
