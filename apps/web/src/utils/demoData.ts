@@ -7,7 +7,7 @@ import type {
 
 /**
  * Sample data used ONLY when `?demo=1` is explicitly set in the URL.
- * Never imported or returned in normal production execution.
+ * The demo is generated in memory and does not write to the API.
  */
 export function buildDemoPayload(): {
   summary: DashboardSummary;
@@ -19,24 +19,6 @@ export function buildDemoPayload(): {
 } {
   const now = Date.now();
   const iso = (minsAgo: number) => new Date(now - minsAgo * 60_000).toISOString();
-
-  const summary: DashboardSummary = {
-    open_incidents: 4,
-    critical_count: 1,
-    events_24h: 28,
-    pending_approvals: 2,
-    mitre_top_tactics: [
-      { tactic: "Credential Access", count: 4 },
-      { tactic: "Privilege Escalation", count: 2 },
-      { tactic: "Discovery", count: 1 },
-    ],
-    severity_distribution: {
-      low: 1,
-      medium: 2,
-      high: 1,
-      critical: 1,
-    },
-  };
 
   const incidents: Incident[] = [
     {
@@ -111,23 +93,67 @@ export function buildDemoPayload(): {
     },
   ];
 
-  const events: SecurityEvent[] = Array.from({ length: 18 }, (_, i) => ({
-    id: `demo-ev-${i + 1}`,
-    external_event_id: `wazuh-demo-${i + 1}`,
-    source: "wazuh",
-    agent_id: "001",
-    agent_name: i % 2 === 0 ? "bastion-01" : "db-node-01",
-    rule_id: i % 3 === 0 ? "5710" : "5503",
-    rule_level: i % 3 === 0 ? 10 : 7,
-    rule_description:
-      i % 3 === 0 ? "SSH authentication failed" : "PAM user authentication failure",
-    src_ip: i % 2 === 0 ? "198.51.100.42" : "203.0.113.19",
-    dst_ip: "10.0.1.15",
-    username: i % 2 === 0 ? "admin" : "deploy",
-    event_category: "authentication_failure",
-    occurred_at: iso(i * 22 + 3),
-    ingested_at: iso(i * 22 + 2),
-  }));
+  const additionalCases: Array<[string, string, Incident["severity"], Incident["status"], number, number]> = [
+    ["Unexpected role change", "A service account received a new administrative role.", "critical", "investigating", 94, 2],
+    ["Repeated VPN sign-in failures", "The same account failed authentication across two gateways.", "high", "pending_approval", 76, 5],
+    ["Blocked outbound transfer", "The web gateway blocked a transfer outside the approved destination list.", "high", "contained", 70, 19],
+    ["Endpoint protection paused", "A workstation stopped reporting its protection status.", "medium", "investigating", 53, 48],
+    ["New device enrolled", "An unfamiliar device enrolled during a scheduled maintenance window.", "low", "closed", 22, 64],
+    ["Service account used interactively", "An application identity started a desktop session.", "medium", "open", 58, 80],
+    ["Firewall policy restored", "The network team confirmed the previous baseline was restored.", "low", "closed", 16, 180],
+  ];
+  additionalCases.forEach(([title, description, severity, status, score, minutes], index) => {
+    incidents.push({
+      id: `demo-case-${index+1}`, title, summary: description, severity, status,
+      risk_score: score, confidence_score: .73 + index*.03,
+      first_seen_at: iso(minutes+25), last_seen_at: iso(minutes),
+      created_at: iso(minutes+25), updated_at: iso(minutes),
+      closed_at: status === "closed" ? iso(minutes) : null,
+    });
+  });
+  incidents.sort((a,b)=> b.last_seen_at.localeCompare(a.last_seen_at));
+
+  const eventKinds = [
+    { host:"bastion-01", category:"authentication_failure", description:"SSH sign-in denied", level:9 },
+    { host:"db-node-01", category:"privilege_change", description:"Elevated role requested", level:12 },
+    { host:"vpn-gw-02", category:"authentication_failure", description:"VPN authentication failed", level:8 },
+    { host:"web-proxy", category:"policy_violation", description:"Outbound transfer blocked", level:10 },
+    { host:"dns-edge", category:"dns", description:"Unusual DNS query volume", level:6 },
+    { host:"endpoint-07", category:"endpoint_health", description:"Protection heartbeat restored", level:3 },
+  ];
+  // Newest hour first. Peaks and quiet intervals make the rolling charts readable.
+  const hourlyVolume = [31,18,22,47,24,12,8,5,7,12,19,28,42,35,21,14,9,13,22,31,17,11,8,14];
+  const sources = ["198.51.100.42","203.0.113.19","192.0.2.8","198.51.100.73","203.0.113.51"];
+  const events: SecurityEvent[] = [];
+  hourlyVolume.forEach((count,hour) => {
+    for (let sample=0; sample<count; sample++) {
+      const index=events.length;
+      const kindIndex=(index + Math.floor(index/7)) % eventKinds.length;
+      const kind=eventKinds[kindIndex];
+      const age=hour*60 + (sample+.5)*60/count;
+      events.push({
+        id:`demo-ev-${index+1}`, external_event_id:`wazuh-demo-${index+1}`, source:"wazuh",
+        agent_id:String(kindIndex+1).padStart(3,"0"), agent_name:kind.host,
+        rule_id:String(10001+kindIndex), rule_level:kind.level, rule_description:kind.description,
+        src_ip:sources[index%sources.length], dst_ip:`10.0.1.${15+kindIndex}`,
+        username:kindIndex===0 ? "admin" : null, event_category:kind.category,
+        occurred_at:iso(age), ingested_at:iso(age-.02),
+      });
+    }
+  });
+  const severityCounts: Record<string,number> = {low:0,medium:0,high:0,critical:0};
+  for (const incident of incidents) severityCounts[incident.severity]++;
+  const summary: DashboardSummary = {
+    open_incidents: incidents.filter(incident=>incident.status!=="closed").length,
+    critical_count: severityCounts.critical,
+    events_24h: events.length,
+    pending_approvals: incidents.filter(incident=>incident.status==="pending_approval").length,
+    severity_distribution: severityCounts,
+    mitre_top_tactics: [
+      { tactic:"Credential Access", count:4 }, { tactic:"Privilege Escalation", count:3 },
+      { tactic:"Discovery", count:2 }, { tactic:"Collection", count:1 },
+    ],
+  };
 
   const investigation: InvestigationDetail = {
     id: "demo-inv-1",
