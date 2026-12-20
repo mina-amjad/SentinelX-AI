@@ -350,3 +350,21 @@ textarea::placeholder {
     transition-duration: 0.01ms !important;
   }
 }
+
+.pointer-accent {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  height: 2px;
+  width: 0;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #79d5d4b8, transparent);
+  transform-origin: 0 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+}
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .pointer-accent { display: none }
+}
