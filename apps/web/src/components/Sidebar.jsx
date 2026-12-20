@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import BrandEmblem from './BrandEmblem';
 
-const NAV_ITEMS = [
+export const NAV_ITEMS = [
   { id: 'soc-overview', labelAr: 'نظرة عامة على SOC', labelEn: 'SOC Overview', icon: LayoutDashboard, group: 'main' },
   { id: 'live-events', labelAr: 'الأحداث المباشرة', labelEn: 'Live Events', icon: AlertCircle, group: 'main' },
   { id: 'incident-center', labelAr: 'مركز الحوادث', labelEn: 'Incident Center', icon: ShieldAlert, group: 'main' },
