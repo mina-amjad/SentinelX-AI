@@ -1,17 +1,21 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
-import { User, Lock } from "lucide-react";
+import { useNavigate, useLocation } from "react-router-dom";
+import { ShieldCheck, ArrowRight, Eye, EyeOff, KeyRound, Mail } from "lucide-react";
 import { useLanguage } from "@/i18n/LanguageContext";
+import BinaryField from "@/components/BinaryField";
+import CipherArtwork from "@/components/CipherArtwork";
+import "./login.css";
 import LanguageToggle from "@/components/LanguageToggle";
-import BrandEmblem from "@/components/BrandEmblem";
 import { useAuth } from "@/hooks/useAuth";
 
 export default function LoginPage() {
-  const { t } = useLanguage();
+  const { t, isEnglish } = useLanguage();
   const navigate = useNavigate();
+  const location = useLocation();
   const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -21,7 +25,7 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       await login(email, password);
-      navigate("/soc-overview", { replace: true });
+      navigate(location.state?.demo ? "/soc-overview?demo=1" : "/soc-overview", { replace: true });
     } catch (err) {
       // fetch() rejects with a TypeError when the API cannot be reached at all.
       setError(
@@ -35,65 +39,40 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-canvas p-4 relative">
-      <LanguageToggle className="absolute top-4 end-4" />
-      <div className="max-w-md w-full bg-surface rounded-2xl shadow-xl p-8 border border-line">
-        <div className="text-center mb-8">
-          <BrandEmblem className="mx-auto h-14 w-14 mb-2" />
-          <h2 className="text-2xl font-bold text-content">{t("تسجيل الدخول")}</h2>
-          <p className="text-muted mt-2">SentinelX SOC Platform</p>
+    <main className="cipher-login">
+      <header className="cipher-header">
+        <div className="cipher-brand" dir="ltr"><ShieldCheck aria-hidden="true"/>Sentinel<span>X</span></div>
+        <LanguageToggle/>
+      </header>
+      <div className="cipher-shell">
+        <div className="cipher-visual">
+          <BinaryField/>
+          <CipherArtwork/>
+          <div className="cipher-caption"><span className="cipher-line"/><h2>{isEnglish ? "Security Operations Center" : "مركز العمليات الأمنية"}</h2></div>
         </div>
-
-        <form onSubmit={handleLogin} className="space-y-4">
-          <div>
-            <label htmlFor="login-email" className="block text-sm font-medium text-content mb-1">
-              {t("البريد الإلكتروني")}
-            </label>
-            <input
-              id="login-email"
-              type="email"
-              required
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-4 py-2 bg-canvas text-content border border-line rounded-lg focus:ring-2 focus:ring-accent focus:outline-none transition-all"
-              placeholder="analyst@sentinelx.local"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="login-password" className="block text-sm font-medium text-content mb-1">
-              {t("كلمة المرور")}
-            </label>
-            <div className="relative">
-              <input
-                id="login-password"
-                type="password"
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-4 py-2 bg-canvas text-content border border-line rounded-lg focus:ring-2 focus:ring-accent focus:outline-none transition-all pe-10"
-              />
-              <Lock className="absolute end-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted" />
+        <section className="cipher-form" aria-labelledby="signin-title">
+          <div className="cipher-key"><KeyRound size={24} aria-hidden="true"/></div>
+          <h1 id="signin-title">{t("تسجيل الدخول")}</h1>
+          <p>{isEnglish ? "Sign in with your SentinelX account to access your workspace." : "ادخل بحسابك في SentinelX للوصول إلى لوحة العمليات."}</p>
+          <form onSubmit={handleLogin}>
+            <label htmlFor="login-email">{t("البريد الإلكتروني")}</label>
+            <div className="cipher-input"><Mail size={17} aria-hidden="true"/>
+              <input id="login-email" dir="ltr" type="email" required autoComplete="username" placeholder="analyst@sentinelx.local"
+                value={email} onChange={e=>setEmail(e.target.value)}/>
             </div>
-          </div>
-
-          {error && (
-            <div role="alert" className="text-sm text-center text-danger">
-              {error}
+            <label htmlFor="login-password">{t("كلمة المرور")}</label>
+            <div className="cipher-input"><KeyRound size={17} aria-hidden="true"/>
+              <input id="login-password" type={showPassword ? "text" : "password"} required autoComplete="current-password"
+                value={password} onChange={e=>setPassword(e.target.value)}/>
+              <button type="button" aria-label={isEnglish ? "Show password" : "عرض كلمة المرور"} aria-pressed={showPassword} onClick={()=>setShowPassword(!showPassword)}>
+                {showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}
+              </button>
             </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full bg-accent-strong text-white py-2 rounded-lg font-medium hover:bg-opacity-90 transition-colors flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            <User className="h-5 w-5" /> {submitting ? t("جارٍ تسجيل الدخول...") : t("دخول")}
-          </button>
-        </form>
+            {error && <p role="alert" className="cipher-error">{error}</p>}
+            <button type="submit" className="cipher-submit" disabled={submitting}>{submitting ? t("جارٍ تسجيل الدخول...") : t("دخول")}<ArrowRight size={18} aria-hidden="true"/></button>
+          </form>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }

@@ -1,0 +1,43 @@
+.cipher-login { color-scheme:dark; min-height:100dvh; padding:clamp(16px,4vw,64px); color:#ebf8f5; display:flex; flex-direction:column; background:radial-gradient(ellipse at 12% 10%,#11303588,transparent 50%),linear-gradient(145deg,#071112,#030808 70%); }
+.cipher-header { display:flex; justify-content:space-between; align-items:center; width:min(1140px,100%); margin:0 auto 24px }
+.cipher-brand { display:flex; align-items:center; font-size:21px; font-weight:650; letter-spacing:-.06em }
+.cipher-brand svg { margin-right:9px; color:#7ff5da }
+.cipher-brand span { color:#80efd9 }
+.cipher-shell { display:grid; grid-template-columns:minmax(0,1.14fr) minmax(0,1fr); width:min(1080px,100%); min-height:clamp(478px,62vh,665px); margin:auto; border:1px solid #2a4647; border-radius:17px; overflow:hidden; background:#0c1517; box-shadow:0 32px 90px #0008; }
+.cipher-visual { position:relative; isolation:isolate; display:grid; place-items:center; padding:28px 20px 68px; overflow:hidden; background:radial-gradient(ellipse at 49% 47%,#103e3e 0%,#062124 46%,#081517 78%); border-inline-end:1px solid #274344 }
+.cipher-visual::before { content:""; position:absolute; inset:0; background:linear-gradient(#23484b55 1px,transparent 1px),linear-gradient(90deg,#23484b55 1px,transparent 1px); background-size:34px 34px; mask-image:radial-gradient(ellipse,#000 24%,transparent 82%); z-index:-1 }
+.cipher-visual .binary-field { z-index:-1; opacity:.5; mask-image:linear-gradient(90deg,#000,transparent 38%,transparent 68%,#000) }
+.cipher-art { width:min(100%,460px); height:auto; filter:drop-shadow(0 0 8px #30ffe31a) }
+.cipher-caption { position:absolute; bottom:23px; inset-inline:28px; display:flex; align-items:center; gap:12px }
+.cipher-caption h2 { font-size:clamp(16px,1.8vw,25px); font-weight:450; color:#d5efe8 }
+.cipher-line { width:27px; height:2px; background:#77e7cf }
+.cipher-scan { animation:cipher-sweep 6.5s ease-in-out infinite alternate }
+@keyframes cipher-sweep { from {transform:translateY(-95px)} to {transform:translateY(101px)} }
+.cipher-form { align-self:center; padding:clamp(24px,5vw,70px); }
+.cipher-key { display:grid; place-items:center; width:46px; height:46px; border-radius:12px; background:linear-gradient(135deg,#193f39,#10221f); border:1px solid #335f55; color:#98f8da; margin-bottom:18px }
+.cipher-form h1 { font-size:clamp(29px,3vw,44px); font-weight:550; line-height:1.35 }
+.cipher-form > p { font-size:14px; color:#aec1bd; margin:7px 0 22px; line-height:1.7 }
+.cipher-form label { display:block; font-size:13px; font-weight:550; margin:16px 0 7px }
+.cipher-input { display:flex; align-items:center; gap:11px; padding-inline:13px; min-height:48px; background:#071112; border:1px solid #334546; border-radius:7px; color:#92b6ab }
+.cipher-input:focus-within { border-color:#79e6c9; box-shadow:0 0 0 3px #63d4b518 }
+.cipher-input input { min-width:0; flex:1; padding:10px 0; background:transparent; color:#f0fbf8; outline:none; font-size:15px }
+.cipher-input input::placeholder { color:#718982 }
+.cipher-input button { padding:6px; display:grid; place-items:center }
+.cipher-submit { border-radius:7px; min-height:47px; margin-top:23px; width:100%; display:flex; align-items:center; justify-content:space-between; padding-inline:16px; background:linear-gradient(105deg,#7befcc,#9bf4e7); color:#061b17; font-weight:700; }
+[dir=rtl] .cipher-submit svg { transform:rotate(180deg) }
+.cipher-submit:hover { background:#adffe6 }
+.cipher-submit:disabled { opacity:.65 }
+.cipher-login button:focus-visible { outline:2px solid #abffdf; outline-offset:3px }
+.cipher-error { margin-top:12px; color:#ffb2b5; font-size:13px }
+@media(max-width:700px){
+ .cipher-shell { grid-template-columns:minmax(0,1fr); margin:0 auto auto; min-height:0 }
+ .cipher-visual { height:clamp(145px,29vh,230px); padding:0; border-inline-end:none; border-bottom:1px solid #274344 }
+ .cipher-art { width:auto; height:125%; position:absolute; inset-inline-end:2%; top:-13% }
+ .cipher-caption { inset-inline-start:16px; width:min-content; bottom:15px }
+ .cipher-line { display:none }
+ .cipher-caption h2 { font-size:15px; min-width:93px }
+ .cipher-form { padding:24px }
+ .cipher-key { display:none }
+ .cipher-header { margin-bottom:14px }
+}
+@media(prefers-reduced-motion:reduce){ .cipher-scan { animation:none } }

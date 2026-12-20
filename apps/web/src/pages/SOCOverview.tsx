@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  Search,
   Activity,
   AlertCircle,
   BarChart3,
@@ -26,26 +27,31 @@ import Gauge from "@/components/charts/Gauge";
 import BarTimeline, { type TimelineBucket } from "@/components/charts/BarTimeline";
 import Donut from "@/components/charts/Donut";
 import ConfidenceBars, { type ConfidenceItem } from "@/components/charts/ConfidenceBars";
-import GlobeBackdrop from "@/components/charts/GlobeBackdrop";
+import GlobeScene from "@/components/charts/GlobeScene";
 import AttackVolumeTrend from "@/components/charts/AttackVolumeTrend";
 import AssistantBar from "@/components/AssistantBar";
 import KpiTile from "@/components/KpiTile";
-import { useChartColors } from "@/lib/chartColors";
 
 type TimeRange = "1h" | "6h" | "24h";
 
 const SEVERITIES: Incident["severity"][] = ["low", "medium", "high", "critical"];
+const SEVERITY_COLOR: Record<Incident["severity"], string> = {
+  low: "#3B82F6",
+  medium: "#FBBF24",
+  high: "#F59E0B",
+  critical: "#F43F5E",
+};
 const SEVERITY_TEXT: Record<Incident["severity"], string> = {
-  low: "text-info-soft",
-  medium: "text-warning-soft",
-  high: "text-warning",
-  critical: "text-danger",
+  low: "text-[#60A5FA]",
+  medium: "text-[#FBBF24]",
+  high: "text-[#F59E0B]",
+  critical: "text-[#F43F5E]",
 };
 const SEVERITY_BAR: Record<Incident["severity"], string> = {
-  low: "bg-info",
-  medium: "bg-warning-soft",
-  high: "bg-warning",
-  critical: "bg-danger",
+  low: "bg-[#3B82F6]",
+  medium: "bg-[#FBBF24]",
+  high: "bg-[#F59E0B]",
+  critical: "bg-[#F43F5E]",
 };
 const SEVERITY_LABEL: Record<Incident["severity"], string> = {
   low: "منخفض",
@@ -85,7 +91,7 @@ function bucketEvents(events: SecurityEvent[], range: TimeRange, nowMs: number):
   const stepMs = totalWindowMs / bucketCount;
 
   return Array.from({ length: bucketCount }, (_, i) => {
-    const start = nowMs - (bucketCount - 1 - i) * stepMs;
+    const start = nowMs - (bucketCount - i) * stepMs;
     const end = start + stepMs;
     const count = events.filter((e) => {
       const ts = new Date(e.occurred_at).getTime();
@@ -111,17 +117,7 @@ function getRiskBandKey(score: number): Incident["severity"] {
 }
 
 export default function SOCOverview() {
-  const { t, locale } = useLanguage();
-  const chartColors = useChartColors();
-  const severityColor: Record<Incident["severity"], string> = useMemo(
-    () => ({
-      low: chartColors.info,
-      medium: chartColors.warningSoft,
-      high: chartColors.warning,
-      critical: chartColors.danger,
-    }),
-    [chartColors]
-  );
+  const { t, locale, isEnglish, toggleLang } = useLanguage();
   const isDemo =
     typeof window !== "undefined" &&
     new URLSearchParams(window.location.search).get("demo") === "1";
@@ -327,112 +323,67 @@ export default function SOCOverview() {
     [incidents]
   );
 
+  const [query,setQuery] = useState("");
   const filteredIncidents = useMemo(() => {
     const base = selectedSeverity
       ? incidents.filter((i) => i.severity === selectedSeverity)
       : incidents;
-    return base.slice(0, 5);
-  }, [incidents, selectedSeverity]);
+    return base.filter(i=>i.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())).slice(0, 5);
+  }, [incidents, selectedSeverity, query]);
 
   const eventsTruncated = eventsTotal > events.length;
   const incidentsTruncated = incidentsTotal > incidents.length;
 
-  return (
-    <div className="space-y-5 animate-fade-in">
-      {isDemo && (
+  const label = (ar:string,en:string) => isEnglish ? en : ar;
+  return <div className="sx-console">
+    <header className="sx-toolbar">
+      <strong dir="ltr">Sentinel<span>X</span></strong>
+      <select aria-label={t("النطاق الزمني")} value={timeRange} onChange={e=>setTimeRange(e.target.value as TimeRange)}>
+        {(["1h","6h","24h"] as TimeRange[]).map(r=><option key={r} value={r}>{label("الفترة","Window")} · {r}</option>)}
+      </select>
+      <select aria-label={t("إحصائيات الشدة")} value={selectedSeverity ?? ""} onChange={e=>setSelectedSeverity(e.target.value as Incident["severity"] || null)}>
+        <option value="">{label("كل درجات الخطورة","All severities")}</option>
+        {SEVERITIES.map(s=><option key={s} value={s}>{t(SEVERITY_LABEL[s])}</option>)}
+      </select>
+      <label className="sx-search"><Search size={15}/><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={label("ابحث في الحوادث","Search incidents")} aria-label={label("ابحث في الحوادث","Search incidents")}/></label>
+      <a className="sx-data-switch" href={isDemo ? "/soc-overview" : "/soc-overview?demo=1"}>
+        {isDemo ? label("عرض البيانات الفعلية","View live data") : label("عرض بيانات تجريبية","View demo data")}
+      </a>
+      <button onClick={toggleLang}>{isEnglish?"عربي":"EN"}</button>
+      <button onClick={()=>setPaused(!paused)} aria-label={paused?t("تشغيل التحديث"):t("إيقاف التحديث")} aria-pressed={paused}>{paused?<Play size={16}/>:<Pause size={16}/>}</button>
+      <button onClick={()=>void fetchAll()} aria-label={t("تحديث البيانات")}><RefreshCw size={16}/></button>
+    </header>
+          {isDemo && (
         <div
           role="status"
-          className="px-4 py-2 rounded-xl bg-warning-soft/15 border border-warning-soft/40 text-warning-soft text-xs font-semibold flex items-center justify-between"
+          className="px-4 py-2 rounded-xl bg-[#FBBF24]/15 border border-[#FBBF24]/40 text-[#FBBF24] text-xs font-semibold flex items-center justify-between"
         >
           <span>DEMO DATA — {t("بيانات تجريبية للعرض فقط")}</span>
-          <span className="font-mono">?demo=1</span>
+
         </div>
       )}
 
-      {/* Header + Live Controls */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-content">{t("نظرة عامة على SOC")}</h1>
-          <p className="text-muted text-sm">
-            {t("حالة الأمان الفعلية والمناظر التهديدية في الوقت الحقيقي")}
-          </p>
+
+    {error && <p role="alert" className="sx-error">{error}</p>}
+    <div className="sx-grid">
+      <div className="sx-stage">
+        <GlobeScene/>
+        <div className="sx-heading"><div className="sx-live"><i/>{isDemo?label("عرض تجريبي","Demo view"):paused?label("التحديث متوقف","Paused"):label("المتابعة المباشرة","Live monitoring")}</div>
+          <h1>{label("مركز العمليات الأمنية","Security Operations Center")}</h1>
+          <p>{label("متابعة التهديدات والحوادث الأمنية","Threat intelligence & incident monitoring")}</p>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface border border-line text-xs text-secondary"
-            title={
-              lastUpdatedMs
-                ? `${t("التوقيت المحلي")}: ${new Date(lastUpdatedMs).toLocaleString(locale)}`
-                : undefined
-            }
-          >
-            <span
-              className={`w-2 h-2 rounded-full ${
-                paused ? "bg-dim" : "bg-accent motion-safe:animate-pulse"
-              }`}
-              aria-hidden="true"
-            />
-            <span className="font-mono">
-              {t("آخر تحديث")}: {lastUpdatedMs ? formatUtcClock(lastUpdatedMs) : "—"}
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setPaused((p) => !p)}
-            aria-pressed={paused}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-raised border border-line text-xs text-secondary hover:text-content hover:border-accent/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors"
-          >
-            {paused ? (
-              <>
-                <Play className="w-3.5 h-3.5 text-accent" aria-hidden="true" />
-                <span>{t("تشغيل التحديث")}</span>
-              </>
-            ) : (
-              <>
-                <Pause className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
-                <span>{t("إيقاف التحديث")}</span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void fetchAll()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-raised border border-line text-xs text-secondary hover:text-content hover:border-accent/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent transition-colors"
-          >
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{t("تحديث البيانات")}</span>
-          </button>
-        </div>
-      </div>
-
-      {error && (
-        <div
-          role="alert"
-          className="px-4 py-3 rounded-xl bg-danger/10 border border-danger/40 text-sm text-danger-soft"
-        >
-          {error}
-        </div>
-      )}
-
-      {/* 3-Zone Main Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-5 items-stretch">
-        {/* LEFT ZONE: Threat Activity Timeline + Top Source IPs */}
-        <div className="lg:col-span-4 flex flex-col gap-5 h-full">
-          <section className="card p-5 glass rounded-2xl shadow-card flex flex-col">
-            <div className="flex items-start justify-between gap-2 mb-3">
+        <div className="sx-activity">          <section className="card p-5 glass rounded-2xl shadow-card flex flex-col">
+            <div className="flex flex-col items-start gap-2 mb-3">
               <div>
-                <h2 className="text-base font-bold text-content">{t("نشاط التهديدات")}</h2>
-                <p className="text-xs text-muted mt-0.5">
+                <h2 className="text-base font-bold text-[#F8FAFC]">{t("نشاط التهديدات")}</h2>
+                <p className="text-xs text-[#94A3B8] mt-0.5">
                   {eventsTruncated
                     ? `${events.length} / ${eventsTotal} ${t("أحداث (الحد الأقصى 100)")}, UTC`
                     : `${events.length} ${t("أحداث")}, UTC`}
                 </p>
               </div>
               <div
-                className="inline-flex rounded-lg bg-canvas border border-line p-0.5"
+                className="inline-flex rounded-lg bg-[#080D18] border border-[#1E2A3E] p-0.5"
                 role="group"
                 aria-label={t("النطاق الزمني")}
               >
@@ -442,10 +393,10 @@ export default function SOCOverview() {
                     type="button"
                     onClick={() => setTimeRange(r)}
                     aria-pressed={timeRange === r}
-                    className={`px-2 py-1 text-[11px] font-mono rounded-md transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-accent ${
+                    className={`px-2 py-1 text-[11px] font-mono rounded-md transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#2DD4BF] ${
                       timeRange === r
-                        ? "bg-accent/20 text-accent font-semibold"
-                        : "text-muted hover:text-content"
+                        ? "bg-[#2DD4BF]/20 text-[#2DD4BF] font-semibold"
+                        : "text-[#94A3B8] hover:text-white"
                     }`}
                   >
                     {r}
@@ -457,11 +408,11 @@ export default function SOCOverview() {
             {loading ? (
               <div className="h-48 skeleton" aria-hidden="true" />
             ) : eventsError ? (
-              <p role="alert" className="text-xs text-danger-soft py-6">
+              <p role="alert" className="text-xs text-[#FDA4AF] py-6">
                 {eventsError}
               </p>
             ) : events.length === 0 ? (
-              <p className="text-sm text-muted py-12 text-center">{t("لا توجد أحداث")}</p>
+              <p className="text-sm text-[#94A3B8] py-12 text-center">{t("لا توجد أحداث")}</p>
             ) : (
               <BarTimeline
                 data={timelineBuckets}
@@ -469,233 +420,15 @@ export default function SOCOverview() {
                 ariaLabel={`${t("نشاط التهديدات")} (${timeRange}, UTC)`}
               />
             )}
-          </section>
-
-          <section className="card p-5 glass rounded-2xl shadow-card">
-            <h2 className="text-base font-bold text-content mb-3">{t("أكثر عناوين المصدر")}</h2>
-            {loading ? (
-              <div className="space-y-2">
-                <div className="h-5 skeleton" />
-                <div className="h-5 skeleton" />
-                <div className="h-5 skeleton" />
-              </div>
-            ) : eventsError ? (
-              <p role="alert" className="text-xs text-danger-soft">
-                {eventsError}
-              </p>
-            ) : ipCounts.length === 0 ? (
-              <p className="text-sm text-muted">{t("غير متاح")}</p>
-            ) : (
-              <div className="space-y-1.5">
-                {ipCounts.map(([ip, count]) => (
-                  <div
-                    key={ip}
-                    className="flex items-center justify-between text-xs font-mono py-1.5 px-2.5 rounded-lg bg-canvas/70 border border-line/60"
-                  >
-                    <span className="text-secondary">{ip}</span>
-                    <span className="text-accent font-semibold">{count}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        
-
-
-          {/* Load Sequence */}
-          <section className="card p-5 glass rounded-2xl shadow-card">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-base font-bold text-content">{t("تسلسل الحمل")}</h2>
-              <BarChart3 className="w-4 h-4 text-accent" aria-hidden="true" />
-            </div>
-            {loading ? (
-              <div className="h-24 skeleton" aria-hidden="true" />
-            ) : !summary ? (
-              <p className="text-sm text-muted">{t("غير متاح")}</p>
-            ) : (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Activity className="w-4 h-4 text-accent" aria-hidden="true" />
-                    <span className="text-xs text-secondary">{t("التنبيهات")}</span>
-                  </div>
-                  <span className="text-xl font-bold text-content tabular-nums">{summary.events_24h.toLocaleString()}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-success" aria-hidden="true" />
-                    <span className="text-xs text-secondary">{t("تم الحل")}</span>
-                  </div>
-                  <span className="text-xl font-bold text-success tabular-nums">{resolvedIncidents.toLocaleString()}</span>
-                </div>
-              </div>
-            )}
-          </section>
-
-
-
-
-          {/* AI Threat Detection */}
-          <section className="card p-5 glass rounded-2xl shadow-card">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-base font-bold text-content">{t("كشف التهديدات بالذكاء الاصطناعي")}</h2>
-              <Sparkles className="w-4 h-4 text-accent" aria-hidden="true" />
-            </div>
-            {loading ? (
-              <div className="grid grid-cols-2 gap-3">
-                <div className="h-16 skeleton" />
-                <div className="h-16 skeleton" />
-                <div className="h-16 skeleton" />
-                <div className="h-16 skeleton" />
-              </div>
-            ) : !summary ? (
-              <p className="text-sm text-muted">{t("غير متاح")}</p>
-            ) : (
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 rounded-xl bg-danger/10 border border-danger/30">
-                  <p className="text-[11px] text-danger-soft font-medium">{t("عالي")}</p>
-                  <p className="text-xl font-bold text-danger tabular-nums">{distribution.high ?? 0}</p>
-                </div>
-                <div className="p-3 rounded-xl bg-warning/10 border border-warning/30">
-                  <p className="text-[11px] text-warning-soft font-medium">{t("متوسط")}</p>
-                  <p className="text-xl font-bold text-warning tabular-nums">{distribution.medium ?? 0}</p>
-                </div>
-                <div className="p-3 rounded-xl bg-info/10 border border-info/30">
-                  <p className="text-[11px] text-info-soft font-medium">{t("منخفض")}</p>
-                  <p className="text-xl font-bold text-info tabular-nums">{distribution.low ?? 0}</p>
-                </div>
-                <div className="p-3 rounded-xl bg-success/10 border border-success/30">
-                  <p className="text-[11px] text-success font-medium">{t("Fixed")}</p>
-                  <p className="text-xl font-bold text-success tabular-nums">{resolvedIncidents}</p>
-                </div>
-              </div>
-            )}
-          </section>
-</div>
-
-        {/* CENTER HERO ZONE: Globe + Posture Title + Assistant Bar + Recent Incidents */}
-        <div className="lg:col-span-4 flex flex-col gap-5 h-full">
-          <section className="relative overflow-hidden card p-5 glass rounded-2xl shadow-card border-accent/25 flex flex-col items-center justify-between text-center min-h-[370px]">
-            <div className="relative z-10 w-full flex items-center justify-between text-xs">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-accent/10 text-accent border border-accent/30 font-medium">
-                {t("مراقبة الدفاع السيبراني")}
-              </span>
-              <span className="font-mono text-muted">
-                {summary ? `${summary.open_incidents} ${t("الحوادث المفتوحة")}` : t("غير متاح")}
-              </span>
-            </div>
-
-            <div className="relative my-2 flex items-center justify-center w-full">
-              <GlobeBackdrop />
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                <p className="text-3xl font-bold text-content mt-1 tabular-nums">
-                  {loading ? "—" : topRisk}
-                </p>
-                <span className="text-xs text-secondary mt-0.5">{t("أعلى درجة خطر")}</span>
-              </div>
-            </div>
-
-            <div className="relative z-10 w-full mt-2">
-              <AssistantBar />
-            </div>
-          </section>
-          <section className="card p-5 glass rounded-2xl shadow-card flex flex-col h-[340px]">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div className="flex items-center gap-2 min-w-0">
-                <h2 className="text-base font-bold text-content truncate">
-                  {t("الحوادث الأخيرة")}
-                </h2>
-                {selectedSeverity && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedSeverity(null)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-accent/15 text-accent border border-accent/30 hover:bg-accent/25"
-                  >
-                    <span>{t(SEVERITY_LABEL[selectedSeverity])}</span>
-                    <X className="w-3 h-3" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-              <Link
-                to="/incident-center"
-                className="text-xs text-accent hover:text-accent-soft shrink-0"
-              >
-                {t("عرض الكل →")}
-              </Link>
-            </div>
-
-            {loading ? (
-              <div className="space-y-2.5">
-                <div className="h-12 skeleton" />
-                <div className="h-12 skeleton" />
-                <div className="h-12 skeleton" />
-              </div>
-            ) : filteredIncidents.length === 0 ? (
-              <p className="text-sm text-muted py-6 text-center">{t("لا توجد حوادث")}</p>
-            ) : (
-              <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
-                {filteredIncidents.map((inc) => (
-                  <Link
-                    key={inc.id}
-                    to="/incident-center"
-                    className="flex items-center justify-between gap-3 p-3 rounded-xl bg-canvas/70 border border-line hover:border-accent/40 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className={`w-2 h-2 rounded-full shrink-0 ${SEVERITY_BAR[inc.severity]}`}
-                        aria-hidden="true"
-                      />
-                      <p className="text-xs font-medium text-content truncate">{inc.title}</p>
-                    </div>
-                    <div className="flex flex-col items-end shrink-0">
-                      <span className={`text-[11px] font-bold ${SEVERITY_TEXT[inc.severity]}`}>
-                        {t(SEVERITY_LABEL[inc.severity])}
-                      </span>
-                      <span
-                        className="text-[10px] font-mono text-muted"
-                        title={`${t("التوقيت المحلي")}: ${new Date(inc.last_seen_at).toLocaleString(locale)}`}
-                      >
-                        {formatUtcTimestamp(inc.last_seen_at)}
-                      </span>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </section>
-        </div>
-
-        {/* RIGHT RAIL: Global Threat Radar + AI Threat Detection + Load Sequence + Gauge + Donut + ATT&CK + AI Confidence */}
-        <div className="md:col-span-2 lg:col-span-4 flex flex-col gap-5">
-          {/* Global Threat Radar */}
-          <section className="card p-5 glass rounded-2xl shadow-card">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-base font-bold text-content">{t("رادار التهديدات العالمي")}</h2>
-              <Activity className="w-4 h-4 text-accent" aria-hidden="true" />
-            </div>
-            {loading ? (
-              <div className="h-32 skeleton" aria-hidden="true" />
-            ) : !summary ? (
-              <p className="text-sm text-muted">{t("غير متاح")}</p>
-            ) : (
-              <div className="flex flex-col items-center">
-                <Gauge
-                  value={summary.open_incidents}
-                  max={Math.max(10, summary.open_incidents)}
-                  label={t("مصادر التهديد النشطة")}
-                  bandLabel={summary.critical_count ? `${summary.critical_count} ${t("حرج")}` : undefined}
-                />
-                <p className="mt-2 text-xs text-muted">
-                  {summary.open_incidents} {t("مصادر التهديد النشطة")}
-                </p>
-              </div>
-            )}
-          </section>
-          <section className="card p-5 glass rounded-2xl shadow-card">
+          </section></div>
+        <div className="sx-assistant"><AssistantBar/></div>
+      </div>
+      <aside className="sx-insights">
+                  <section className="card p-5 glass rounded-2xl shadow-card">
             <div className="flex items-center justify-between mb-2">
-              <h2 className="text-base font-bold text-content">{t("أعلى درجة خطر")}</h2>
+              <h2 className="text-base font-bold text-[#F8FAFC]">{t("أعلى درجة خطر")}</h2>
               {incidentsTruncated && (
-                <span className="text-[10px] text-muted font-mono">
+                <span className="text-[10px] text-[#94A3B8] font-mono">
                   {incidents.length}/{incidentsTotal}
                 </span>
               )}
@@ -710,15 +443,204 @@ export default function SOCOverview() {
               />
             )}
           </section>
+        <section className="card p-4"><h2>{label("حجم الأحداث","Event volume")}</h2>{eventsError?<p>{eventsError}</p>:<AttackVolumeTrend data={timelineBuckets} caption={t("أحداث")}/>}</section>
+                  <section className="card p-5 glass rounded-2xl shadow-card">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-base font-bold text-[#F8FAFC]">{t("كشف التهديدات بالذكاء الاصطناعي")}</h2>
+              <Sparkles className="w-4 h-4 text-[#2DD4BF]" aria-hidden="true" />
+            </div>
+            {loading ? (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="h-16 skeleton" />
+                <div className="h-16 skeleton" />
+                <div className="h-16 skeleton" />
+                <div className="h-16 skeleton" />
+              </div>
+            ) : !summary ? (
+              <p className="text-sm text-[#94A3B8]">{t("غير متاح")}</p>
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="p-3 rounded-xl bg-[#F43F5E]/10 border border-[#F43F5E]/30">
+                  <p className="text-[11px] text-[#FDA4AF] font-medium">{t("عالي")}</p>
+                  <p className="text-xl font-bold text-[#F43F5E] tabular-nums">{distribution.high ?? 0}</p>
+                </div>
+                <div className="p-3 rounded-xl bg-[#F59E0B]/10 border border-[#F59E0B]/30">
+                  <p className="text-[11px] text-[#FCD34D] font-medium">{t("متوسط")}</p>
+                  <p className="text-xl font-bold text-[#F59E0B] tabular-nums">{distribution.medium ?? 0}</p>
+                </div>
+                <div className="p-3 rounded-xl bg-[#3B82F6]/10 border border-[#3B82F6]/30">
+                  <p className="text-[11px] text-[#93C5FD] font-medium">{t("منخفض")}</p>
+                  <p className="text-xl font-bold text-[#3B82F6] tabular-nums">{distribution.low ?? 0}</p>
+                </div>
+                <div className="p-3 rounded-xl bg-[#10B981]/10 border border-[#10B981]/30">
+                  <p className="text-[11px] text-[#6EE7B7] font-medium">{t("محلول")}</p>
+                  <p className="text-xl font-bold text-[#10B981] tabular-nums">{resolvedIncidents}</p>
+                </div>
+              </div>
+            )}
+          </section>          <section className="card p-5 glass rounded-2xl shadow-card">
+            <h2 className="text-base font-bold text-[#F8FAFC] mb-3">
+              {t("ثقة تحليل الذكاء الاصطناعي")}
+            </h2>
+            {loading ? (
+              <div className="space-y-2">
+                <div className="h-6 skeleton" />
+                <div className="h-6 skeleton" />
+              </div>
+            ) : confidenceError ? (
+              <p role="alert" className="text-xs text-[#FDA4AF]">
+                {confidenceError}
+              </p>
+            ) : confidenceItems && confidenceItems.length > 0 ? (
+              <ConfidenceBars items={confidenceItems} ariaLabel={t("ثقة تحليل الذكاء الاصطناعي")} />
+            ) : (
+              <p className="text-sm text-[#94A3B8]">{t("غير متاح")}</p>
+            )}
+          </section>
+      </aside>
+      <div className="sx-bottom"><div className="sx-kpis">        <KpiTile
+          label={t("إجمالي الأحداث الأمنية")}
+          value={summary?.events_24h}
+          hint={t("آخر 24 ساعة")}
+          to="/live-events"
+          icon={Activity}
+          accentClass="text-[#2DD4BF]"
+          loading={loading}
+          unavailableLabel={t("غير متاح")}
+        />
+        <KpiTile
+          label={t("الحوادث النشطة")}
+          value={summary?.open_incidents}
+          to="/incident-center"
+          icon={AlertCircle}
+          accentClass="text-[#3B82F6]"
+          loading={loading}
+          unavailableLabel={t("غير متاح")}
+        />
+        <KpiTile
+          label={t("حوادث حرجة وعالية")}
+          value={criticalPlusHigh}
+          to="/incident-center"
+          icon={ShieldAlert}
+          accentClass="text-[#F43F5E]"
+          loading={loading}
+          unavailableLabel={t("غير متاح")}
+        />
+        <KpiTile
+          label={t("إجراءات بانتظار الموافقة")}
+          value={summary?.pending_approvals}
+          to="/response-center"
+          icon={ClipboardCheck}
+          accentClass="text-[#FBBF24]"
+          loading={loading}
+          unavailableLabel={t("غير متاح")}
+        />
+</div>
+        <section className="card sx-stream"><h2>{label("تدفق الأحداث","Event stream")}</h2><strong>{summary?.events_24h ?? "—"}</strong> <small>{t("آخر 24 ساعة")}</small>
+        {eventsError?<p>{eventsError}</p>:<BarTimeline data={timelineBuckets} pulseNew={pulseNew} ariaLabel={t("نشاط التهديدات")}/>}</section>
+      </div>
+    </div>
+    {lastUpdatedMs && <p className="sx-updated">{t("آخر تحديث")} · {formatUtcClock(lastUpdatedMs)}</p>}
+    <div className="sx-details">          <section className="card p-5 glass rounded-2xl shadow-card flex flex-col h-[340px]">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <h2 className="text-base font-bold text-[#F8FAFC] truncate">
+                  {t("الحوادث الأخيرة")}
+                </h2>
+                {selectedSeverity && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSeverity(null)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-[#2DD4BF]/15 text-[#2DD4BF] border border-[#2DD4BF]/30 hover:bg-[#2DD4BF]/25"
+                  >
+                    <span>{t(SEVERITY_LABEL[selectedSeverity])}</span>
+                    <X className="w-3 h-3" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <Link
+                to="/incident-center"
+                className="text-xs text-[#2DD4BF] hover:text-[#5EEAD4] shrink-0"
+              >
+                {t("عرض الكل →")}
+              </Link>
+            </div>
 
+            {loading ? (
+              <div className="space-y-2.5">
+                <div className="h-12 skeleton" />
+                <div className="h-12 skeleton" />
+                <div className="h-12 skeleton" />
+              </div>
+            ) : filteredIncidents.length === 0 ? (
+              <p className="text-sm text-[#94A3B8] py-6 text-center">{t("لا توجد حوادث")}</p>
+            ) : (
+              <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
+                {filteredIncidents.map((inc) => (
+                  <Link
+                    key={inc.id}
+                    to={isDemo ? "/incident-center" : `/incident-center?incident=${inc.id}`}
+                    className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#080D18]/70 border border-[#1E2A3E] hover:border-[#2DD4BF]/40 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2DD4BF]"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${SEVERITY_BAR[inc.severity]}`}
+                        aria-hidden="true"
+                      />
+                      <p className="text-xs font-medium text-[#F8FAFC] truncate">{inc.title}</p>
+                    </div>
+                    <div className="flex flex-col items-end shrink-0">
+                      <span className={`text-[11px] font-bold ${SEVERITY_TEXT[inc.severity]}`}>
+                        {t(SEVERITY_LABEL[inc.severity])}
+                      </span>
+                      <span
+                        className="text-[10px] font-mono text-[#94A3B8]"
+                        title={`${t("التوقيت المحلي")}: ${new Date(inc.last_seen_at).toLocaleString(locale)}`}
+                      >
+                        {formatUtcTimestamp(inc.last_seen_at)}
+                      </span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+          <section className="card p-5 glass rounded-2xl shadow-card">
+            <h2 className="text-base font-bold text-[#F8FAFC] mb-3">{t("أكثر عناوين المصدر")}</h2>
+            {loading ? (
+              <div className="space-y-2">
+                <div className="h-5 skeleton" />
+                <div className="h-5 skeleton" />
+                <div className="h-5 skeleton" />
+              </div>
+            ) : eventsError ? (
+              <p role="alert" className="text-xs text-[#FDA4AF]">
+                {eventsError}
+              </p>
+            ) : ipCounts.length === 0 ? (
+              <p className="text-sm text-[#94A3B8]">{t("غير متاح")}</p>
+            ) : (
+              <div className="space-y-1.5">
+                {ipCounts.map(([ip, count]) => (
+                  <div
+                    key={ip}
+                    className="flex items-center justify-between text-xs font-mono py-1.5 px-2.5 rounded-lg bg-[#080D18]/70 border border-[#1E2A3E]/60"
+                  >
+                    <span className="text-[#CBD5E1]">{ip}</span>
+                    <span className="text-[#2DD4BF] font-semibold">{count}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
           <section className="card p-5 glass rounded-2xl shadow-card">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-base font-bold text-content">{t("إحصائيات الشدة")}</h2>
+              <h2 className="text-base font-bold text-[#F8FAFC]">{t("إحصائيات الشدة")}</h2>
               {selectedSeverity && (
                 <button
                   type="button"
                   onClick={() => setSelectedSeverity(null)}
-                  className="text-[11px] text-accent hover:underline"
+                  className="text-[11px] text-[#2DD4BF] hover:underline"
                 >
                   {t("إلغاء التصفية")}
                 </button>
@@ -727,7 +649,7 @@ export default function SOCOverview() {
             {loading ? (
               <div className="h-32 skeleton" aria-hidden="true" />
             ) : !summary ? (
-              <p className="text-sm text-muted">{t("غير متاح")}</p>
+              <p className="text-sm text-[#94A3B8]">{t("غير متاح")}</p>
             ) : (
               <div className="flex items-center gap-4">
                 <Donut
@@ -735,7 +657,7 @@ export default function SOCOverview() {
                     key: s,
                     label: t(SEVERITY_LABEL[s]),
                     value: distribution[s] ?? 0,
-                    color: severityColor[s],
+                    color: SEVERITY_COLOR[s],
                   }))}
                   selectedKey={selectedSeverity}
                   onSelect={(k) => setSelectedSeverity(k as Incident["severity"] | null)}
@@ -751,13 +673,13 @@ export default function SOCOverview() {
                         type="button"
                         onClick={() => setSelectedSeverity(isSelected ? null : s)}
                         aria-pressed={isSelected}
-                        className={`w-full flex items-center justify-between px-2 py-1 rounded-lg transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-accent ${
+                        className={`w-full flex items-center justify-between px-2 py-1 rounded-lg transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#2DD4BF] ${
                           isSelected
-                            ? "bg-accent/15 border border-accent/40"
-                            : "hover:bg-canvas/60"
+                            ? "bg-[#2DD4BF]/15 border border-[#2DD4BF]/40"
+                            : "hover:bg-[#080D18]/60"
                         }`}
                       >
-                        <span className="inline-flex items-center gap-1.5 text-secondary">
+                        <span className="inline-flex items-center gap-1.5 text-[#CBD5E1]">
                           <span
                             className={`w-2 h-2 rounded-full ${SEVERITY_BAR[s]}`}
                             aria-hidden="true"
@@ -774,90 +696,53 @@ export default function SOCOverview() {
               </div>
             )}
           </section>
-
           <section className="card p-5 glass rounded-2xl shadow-card">
-            <h2 className="text-base font-bold text-content mb-3">{t("أكثر التكتيكات تكراراً")}</h2>
+            <h2 className="text-base font-bold text-[#F8FAFC] mb-3">{t("أكثر التكتيكات تكراراً")}</h2>
             {loading ? (
               <div className="space-y-2">
                 <div className="h-5 skeleton" />
                 <div className="h-5 skeleton" />
               </div>
             ) : !summary || summary.mitre_top_tactics.length === 0 ? (
-              <p className="text-sm text-muted">{t("غير متاح")}</p>
+              <p className="text-sm text-[#94A3B8]">{t("غير متاح")}</p>
             ) : (
               <div className="space-y-2">
                 {summary.mitre_top_tactics.map((item) => (
                   <div key={item.tactic} className="flex justify-between text-xs">
-                    <span className="text-secondary">{item.tactic}</span>
-                    <span className="font-mono text-accent font-semibold">{item.count}</span>
+                    <span className="text-[#CBD5E1]">{item.tactic}</span>
+                    <span className="font-mono text-[#2DD4BF] font-semibold">{item.count}</span>
                   </div>
                 ))}
               </div>
             )}
           </section>
-
           <section className="card p-5 glass rounded-2xl shadow-card">
-            <h2 className="text-base font-bold text-content mb-3">
-              {t("ثقة تحليل الذكاء الاصطناعي")}
-            </h2>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-base font-bold text-[#F8FAFC]">{t("تسلسل الحمل")}</h2>
+              <BarChart3 className="w-4 h-4 text-[#2DD4BF]" aria-hidden="true" />
+            </div>
             {loading ? (
-              <div className="space-y-2">
-                <div className="h-6 skeleton" />
-                <div className="h-6 skeleton" />
-              </div>
-            ) : confidenceError ? (
-              <p role="alert" className="text-xs text-danger-soft">
-                {confidenceError}
-              </p>
-            ) : confidenceItems && confidenceItems.length > 0 ? (
-              <ConfidenceBars items={confidenceItems} ariaLabel={t("ثقة تحليل الذكاء الاصطناعي")} />
+              <div className="h-24 skeleton" aria-hidden="true" />
+            ) : !summary ? (
+              <p className="text-sm text-[#94A3B8]">{t("غير متاح")}</p>
             ) : (
-              <p className="text-sm text-muted">{t("غير متاح")}</p>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Activity className="w-4 h-4 text-[#2DD4BF]" aria-hidden="true" />
+                    <span className="text-xs text-[#CBD5E1]">{t("التنبيهات")}</span>
+                  </div>
+                  <span className="text-xl font-bold text-[#F8FAFC] tabular-nums">{summary.events_24h.toLocaleString()}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-[#10B981]" aria-hidden="true" />
+                    <span className="text-xs text-[#CBD5E1]">{t("تم الحل")}</span>
+                  </div>
+                  <span className="text-xl font-bold text-[#10B981] tabular-nums">{resolvedIncidents.toLocaleString()}</span>
+                </div>
+              </div>
             )}
-          </section>
-        </div>
-      </div>
-
-      {/* Bottom KPI Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiTile
-          label={t("إجمالي الأحداث الأمنية")}
-          value={summary?.events_24h}
-          hint={t("آخر 24 ساعة")}
-          to="/live-events"
-          icon={Activity}
-          accentClass="text-accent"
-          loading={loading}
-          unavailableLabel={t("غير متاح")}
-        />
-        <KpiTile
-          label={t("الحوادث النشطة")}
-          value={summary?.open_incidents}
-          to="/incident-center"
-          icon={AlertCircle}
-          accentClass="text-info"
-          loading={loading}
-          unavailableLabel={t("غير متاح")}
-        />
-        <KpiTile
-          label={t("حوادث حرجة وعالية")}
-          value={criticalPlusHigh}
-          to="/incident-center"
-          icon={ShieldAlert}
-          accentClass="text-danger"
-          loading={loading}
-          unavailableLabel={t("غير متاح")}
-        />
-        <KpiTile
-          label={t("إجراءات بانتظار الموافقة")}
-          value={summary?.pending_approvals}
-          to="/response-center"
-          icon={ClipboardCheck}
-          accentClass="text-warning-soft"
-          loading={loading}
-          unavailableLabel={t("غير متاح")}
-        />
-      </div>
-    </div>
-  );
+          </section></div>
+  </div>;
 }
